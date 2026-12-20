@@ -120,7 +120,8 @@ export function texteQuantite(q) {
     // En magasin, on n'achète pas une demi-boîte ni une cuillère de sel : arrondi au-dessus, ou rien.
     if (PETITES.includes(u)) continue;
     const x = ENTIERES.includes(u) ? Math.ceil(n - 0.01) : n;
-    morceaux.push(fr(x) + (u ? ' ' + u : ''));
+    const pluriel = x > 1 && ['boîte', 'sachet', 'gousse', 'botte', 'tranche', 'pièce', 'paquet'].includes(u) ? 's' : '';
+    morceaux.push(fr(x) + (u ? ' ' + u + pluriel : ''));
   }
   return morceaux.join(' + ');
 }

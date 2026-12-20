@@ -54,6 +54,7 @@ describe('ingrédients', () => {
     expect(texteQuantite({ volume: 250 })).toBe('25 cl');
     expect(texteQuantite({ masse: 200, unites: { '': 2 } })).toBe('200 g + 2');
     expect(texteQuantite({ unites: { 'boîte': 0.5, 'c. à s.': 2 } })).toBe('1 boîte');
+    expect(texteQuantite({ unites: { gousse: 3 } })).toBe('3 gousses');
   });
 });
 
