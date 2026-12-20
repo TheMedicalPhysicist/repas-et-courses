@@ -1,0 +1,8 @@
+// À coller dans la console Firebase > Firestore > Règles, dans les règles de l'appli budget,
+// juste AVANT le bloc final « Tout le reste est interdit » (match /{document=**}), puis Publier.
+// La fonction membreDuFoyer() existe déjà dans ces règles : ce sont les deux mêmes adresses.
+
+    // Appli « Repas et courses » : menu, recettes et liste de courses du foyer.
+    match /courses/principal {
+      allow read, write: if membreDuFoyer();
+    }
