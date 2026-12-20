@@ -6,6 +6,7 @@ import {
 import { SUPPR, nouvelId } from './useCuisine.js';
 import { IC, Icone, Feuille, Compteur, vibrer } from './ui.jsx';
 import { CATALOGUE, chercherCatalogue, versCarnet } from './lib/catalogue.js';
+import { recettesDeSaison, produitsDuMois } from './lib/saison.js';
 
 const EMOJIS = ['🍝', '🍛', '🥘', '🍲', '🥗', '🥧', '🍕', '🍔', '🌮', '🍗', '🥩', '🐟', '🍣', '🍜', '🥣', '🍳', '🥞', '🧀', '🥦', '🍰'];
 
@@ -34,6 +35,10 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
     .sort(([, a], [, b]) => a.nom.localeCompare(b.nom, 'fr'));
   const listeCat = chercherCatalogue(q).filter((r) => !filtre || r.etiquettes.includes(filtre));
   const ressortir = aRessortir(d.recettes, derniers, auj).slice(0, 6);
+  const mois = auj.getMonth();
+  const nomMois = auj.toLocaleDateString('fr-FR', { month: 'long' });
+  const saison = useMemo(() => recettesDeSaison(CATALOGUE, mois, 10), [mois]);
+  const produits = useMemo(() => produitsDuMois(mois), [mois]);
   const etiquettes = mode === 'nos'
     ? ETIQUETTES.filter((e) => Object.values(d.recettes).some((r) => (r.etiquettes || []).includes(e)))
     : ETIQUETTES;
@@ -96,6 +101,24 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
           ))}
           {!liste.length && <p className="muet">Aucune recette ne correspond. <button className="lien" onClick={() => changerMode('catalogue')}>Chercher dans le catalogue</button></p>}
         </div>
+      )}
+
+      {mode === 'catalogue' && !q && !filtre && saison.length > 0 && (
+        <section className="pile saison">
+          <div className="pile serre">
+            <h2>De saison en {nomMois}</h2>
+            <p className="petit muet">Fruits et légumes du moment : {produits.join(', ')}.</p>
+          </div>
+          <div className="ressortir defile">
+            {saison.map(({ r, deSaison }) => (
+              <button key={r.cat} className="carte mini-recette" onClick={() => { vibrer(); setVue({ cat: r }); }}>
+                <span className="emoji-grand">{r.emoji || '🍽️'}</span>
+                <b>{r.nom}</b>
+                <span className="petit muet">{deSaison.slice(0, 2).join(', ')}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {mode === 'catalogue' && (

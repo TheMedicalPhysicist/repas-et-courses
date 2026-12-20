@@ -10,6 +10,7 @@ import { ajouterDuCatalogue } from './Recettes.jsx';
 
 export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montrer }) {
   const [choix, setChoix] = useState(null); // { jour, moment }
+  const [histo, setHisto] = useState(false);
   const menu = d.semaines[semaine] || {};
   const partsDefaut = d.reglages.parts || 2;
   const auj = new Date();
@@ -28,6 +29,13 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
     ecrire({ [`semaines.${semaine}`]: precedente });
     montrer('Menu de la semaine précédente recopié.', () => ecrire({ [`semaines.${semaine}`]: avant }));
   };
+  const reprendre = (cle) => {
+    const avant = menu;
+    ecrire({ [`semaines.${semaine}`]: d.semaines[cle] });
+    setHisto(false);
+    montrer(`Menu « ${titreSemaine(cle, auj)} » repris.`, () => ecrire({ [`semaines.${semaine}`]: Object.keys(avant).length ? avant : SUPPR }));
+  };
+  const passees = Object.keys(d.semaines).filter((k) => k !== semaine && Object.values(d.semaines[k] || {}).some((r) => r?.type && r.type !== 'rien'));
   const vider = () => {
     const avant = menu;
     ecrire({ [`semaines.${semaine}`]: SUPPR });
@@ -54,6 +62,7 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
         {Object.keys(precedente).length > 0 && (
           <button className="btn-blanc" onClick={recopier}><Icone d={IC.copier} taille={18} /> Recopier la semaine d'avant</button>
         )}
+        {passees.length > 0 && <button className="btn-blanc" onClick={() => setHisto(true)}><Icone d={IC.horloge} taille={18} /> Historique</button>}
         {nbPrevus > 0 && <button className="lien" onClick={vider}>Vider la semaine</button>}
         <button className="btn-noir pousse" onClick={() => ouvrir('courses')}>
           <Icone d={IC.courses} taille={18} /> {aAcheter ? `${aAcheter} article${aAcheter > 1 ? 's' : ''} à acheter` : 'Voir la liste de courses'}
@@ -80,6 +89,8 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
           );
         })}
       </div>
+
+      {histo && <Historique d={d} semaines={passees} cible={titreSemaine(semaine, auj).toLowerCase()} auj={auj} onReprendre={reprendre} onFermer={() => setHisto(false)} />}
 
       {choix && (
         <ChoixRepas
@@ -173,6 +184,56 @@ function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir,
         </button>
       )}
       {!q && liste.length > 0 && <p className="muet petit">Tapez un nom pour chercher aussi dans les {CATALOGUE.length} recettes du catalogue.</p>}
+    </Feuille>
+  );
+}
+
+/** Les menus des semaines passées (et à venir), pour reprendre une bonne semaine en un appui. */
+function Historique({ d, semaines, cible, auj, onReprendre, onFermer }) {
+  const [ouverte, setOuverte] = useState(null);
+  const triees = [...semaines].sort((a, b) => b.localeCompare(a)).slice(0, 26);
+  const plats = (menu) => {
+    const vus = new Map();
+    for (const [j] of JOURS.entries()) for (const [m] of MOMENTS) {
+      const r = menu[cleCase(j, m)];
+      if (!r?.type || r.type === 'rien') continue;
+      let nom, emoji;
+      if (r.type === 'recette') { const rec = d.recettes[r.recette]; if (!rec) continue; nom = rec.nom; emoji = rec.emoji || '🍽️'; }
+      else if (r.type === 'texte') { nom = r.texte; emoji = '📝'; }
+      else { nom = SPECIAUX[r.type]?.label; emoji = SPECIAUX[r.type]?.emoji; }
+      if (nom && !vus.has(nom)) vus.set(nom, emoji);
+    }
+    return [...vus.entries()];
+  };
+  return (
+    <Feuille titre="Historique des menus" onFermer={onFermer}>
+      <p className="petit muet">Touchez une semaine pour voir son menu, puis reprenez-la telle quelle pour {cible}.</p>
+      <div className="pile">
+        {triees.map((cle) => {
+          const menu = d.semaines[cle] || {};
+          const liste = plats(menu);
+          const nb = Object.values(menu).filter((r) => r?.type && r.type !== 'rien').length;
+          const debut = dateDuJour(cle, 0).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+          const ouv = ouverte === cle;
+          return (
+            <div key={cle} className="carte histo-semaine">
+              <button className="histo-tete" onClick={() => setOuverte(ouv ? null : cle)} aria-expanded={ouv}>
+                <span className="pile serre">
+                  <b>{titreSemaine(cle, auj)}</b>
+                  <span className="petit muet">Semaine du {debut} · {nb} repas</span>
+                </span>
+                <span className="histo-apercu">{liste.slice(0, 5).map(([n, e]) => <span key={n} title={n}>{e}</span>)}</span>
+              </button>
+              {ouv && (
+                <div className="pile">
+                  <ul className="histo-plats">{liste.map(([n, e]) => <li key={n}><span>{e}</span> {n}</li>)}</ul>
+                  <button className="btn-noir" onClick={() => onReprendre(cle)}><Icone d={IC.copier} taille={18} /> Reprendre ce menu</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </Feuille>
   );
 }
