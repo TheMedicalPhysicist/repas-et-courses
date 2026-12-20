@@ -1,69 +1,84 @@
 import { useMemo, useState } from 'react';
 import {
-  ETIQUETTES, UNITES, RAYONS, EXEMPLES, JOURS, MOMENTS, cleCase, devinerRayon, derniersRepas, depuisQuand,
+  ETIQUETTES, UNITES, RAYONS, JOURS, MOMENTS, cleCase, devinerRayon, derniersRepas, depuisQuand,
   aRessortir, cleIngredient, nombre, titreSemaine,
 } from './lib/courses.js';
 import { SUPPR, nouvelId } from './useCuisine.js';
 import { IC, Icone, Feuille, Compteur, vibrer } from './ui.jsx';
+import { CATALOGUE, chercherCatalogue, versCarnet } from './lib/catalogue.js';
 
 const EMOJIS = ['🍝', '🍛', '🥘', '🍲', '🥗', '🥧', '🍕', '🍔', '🌮', '🍗', '🥩', '🐟', '🍣', '🍜', '🥣', '🍳', '🥞', '🧀', '🥦', '🍰'];
 
+/** Copie une recette du catalogue dans le carnet (une seule fois) et renvoie son identifiant. */
+export function ajouterDuCatalogue(d, ecrire, cat) {
+  const deja = Object.entries(d.recettes).find(([, r]) => r.source === cat.cat);
+  if (deja) return deja[0];
+  const id = nouvelId();
+  ecrire({ [`recettes.${id}`]: versCarnet(cat) });
+  return id;
+}
+
 export default function Recettes({ d, ecrire, semaine, montrer }) {
+  const ids = Object.keys(d.recettes);
+  const [mode, setMode] = useState(ids.length ? 'nos' : 'catalogue');
   const [q, setQ] = useState('');
   const [filtre, setFiltre] = useState('');
-  const [vue, setVue] = useState(null); // id
+  const [vue, setVue] = useState(null); // { id } pour le carnet, { cat } pour le catalogue
   const [edition, setEdition] = useState(null); // id ou 'nouvelle'
   const auj = new Date();
   const derniers = useMemo(() => derniersRepas(d.semaines, auj), [d.semaines]); // eslint-disable-line
-  const ids = Object.keys(d.recettes);
+  const dansCarnet = useMemo(() => Object.fromEntries(Object.entries(d.recettes).filter(([, r]) => r.source).map(([id, r]) => [r.source, id])), [d.recettes]);
   const liste = Object.entries(d.recettes)
     .filter(([, r]) => !q || cleIngredient(r.nom).includes(cleIngredient(q)) || (r.ingredients || []).some((i) => cleIngredient(i.nom).includes(cleIngredient(q))))
     .filter(([, r]) => !filtre || (r.etiquettes || []).includes(filtre))
     .sort(([, a], [, b]) => a.nom.localeCompare(b.nom, 'fr'));
+  const listeCat = chercherCatalogue(q).filter((r) => !filtre || r.etiquettes.includes(filtre));
   const ressortir = aRessortir(d.recettes, derniers, auj).slice(0, 6);
+  const etiquettes = mode === 'nos'
+    ? ETIQUETTES.filter((e) => Object.values(d.recettes).some((r) => (r.etiquettes || []).includes(e)))
+    : ETIQUETTES;
+  const changerMode = (m) => { setMode(m); setFiltre(''); };
 
-  const ajouterExemples = () => {
-    ecrire(Object.fromEntries(EXEMPLES.map((r) => [`recettes.${nouvelId()}`, r])));
-    montrer('6 recettes ajoutées. Modifiez-les ou supprimez-les à votre goût.');
-  };
-
-  if (!ids.length) {
-    return (
-      <div className="carte vide">
-        <span className="grand-emoji" aria-hidden="true">📖</span>
-        <b>Votre carnet de recettes est vide</b>
-        <p className="muet">Ajoutez vos plats avec leurs ingrédients : la liste de courses se fera toute seule à partir du menu.</p>
-        <button className="btn-noir" onClick={() => setEdition('nouvelle')}><Icone d={IC.plus} taille={18} /> Nouvelle recette</button>
-        <button className="lien" onClick={ajouterExemples}>Commencer avec 6 recettes d'exemple</button>
-        {edition && <EditionRecette d={d} id={edition} ecrire={ecrire} onFermer={() => setEdition(null)} />}
-      </div>
-    );
-  }
+  const fiche = vue && (vue.id ? (d.recettes[vue.id] && { r: d.recettes[vue.id], id: vue.id }) : { r: vue.cat, id: dansCarnet[vue.cat.cat] || null, cat: vue.cat });
 
   return (
     <div className="pile large">
+      <div className="segment segment-large" role="tablist">
+        <button role="tab" aria-pressed={mode === 'nos'} onClick={() => changerMode('nos')}>Nos recettes ({ids.length})</button>
+        <button role="tab" aria-pressed={mode === 'catalogue'} onClick={() => changerMode('catalogue')}>Catalogue ({CATALOGUE.length})</button>
+      </div>
       <div className="barre-recettes">
         <label className="recherche">
           <Icone d={IC.chercher} taille={18} />
-          <input className="in" placeholder="Chercher un plat ou un ingrédient" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une recette" />
+          <input className="in" placeholder={mode === 'nos' ? 'Chercher un plat ou un ingrédient' : `Chercher parmi ${CATALOGUE.length} recettes (plat, ingrédient…)`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une recette" />
         </label>
-        <button className="btn-noir" onClick={() => setEdition('nouvelle')}><Icone d={IC.plus} taille={18} /> Nouvelle recette</button>
+        {mode === 'nos' && <button className="btn-noir" onClick={() => setEdition('nouvelle')}><Icone d={IC.plus} taille={18} /> Nouvelle recette</button>}
       </div>
       <div className="puces defile">
-        <button className={'puce' + (!filtre ? ' active' : '')} onClick={() => setFiltre('')}>Toutes ({ids.length})</button>
-        {ETIQUETTES.filter((e) => Object.values(d.recettes).some((r) => (r.etiquettes || []).includes(e))).map((e) => (
+        <button className={'puce' + (!filtre ? ' active' : '')} onClick={() => setFiltre('')}>Toutes</button>
+        {etiquettes.map((e) => (
           <button key={e} className={'puce' + (filtre === e ? ' active' : '')} onClick={() => setFiltre(filtre === e ? '' : e)}>{e}</button>
         ))}
       </div>
 
-      {!q && !filtre && ressortir.length > 0 && Object.keys(derniers).length > 0 && (
+      {mode === 'nos' && !ids.length && (
+        <div className="carte vide">
+          <span className="grand-emoji" aria-hidden="true">📖</span>
+          <b>Votre carnet de recettes est vide</b>
+          <p className="muet">Piochez dans le catalogue ou ajoutez vos propres plats : la liste de courses se fera toute seule à partir du menu.</p>
+          <button className="btn-noir" onClick={() => changerMode('catalogue')}>Parcourir le catalogue</button>
+          <button className="lien" onClick={() => setEdition('nouvelle')}>Écrire ma propre recette</button>
+        </div>
+      )}
+
+      {mode === 'nos' && !q && !filtre && ressortir.length > 0 && Object.keys(derniers).length > 0 && (
         <section className="pile">
           <h2>À ressortir</h2>
           <div className="ressortir defile">
             {ressortir.map((id) => {
               const r = d.recettes[id];
               return (
-                <button key={id} className="carte mini-recette" onClick={() => setVue(id)}>
+                <button key={id} className="carte mini-recette" onClick={() => setVue({ id })}>
                   <span className="emoji-grand">{r.emoji || '🍽️'}</span>
                   <b>{r.nom}</b>
                   <span className="petit muet">{depuisQuand(derniers[id], auj)}</span>
@@ -74,45 +89,64 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
         </section>
       )}
 
-      <div className="grille-recettes">
-        {liste.map(([id, r]) => (
-          <button key={id} className="carte carte-recette" onClick={() => { vibrer(); setVue(id); }}>
-            <span className="emoji-grand">{r.emoji || '🍽️'}</span>
-            <span className="pile serre">
-              <b className="recette-nom">{r.nom}</b>
-              <span className="petit muet">
-                {[r.temps && `${r.temps} min`, `${(r.ingredients || []).length} ingrédients`].filter(Boolean).join(' · ')}
-              </span>
-              <span className="petit muet">{depuisQuand(derniers[id], auj)}</span>
-            </span>
-            {(r.etiquettes || []).length > 0 && <span className="etiquettes">{r.etiquettes.map((e) => <span key={e} className="etiquette">{e}</span>)}</span>}
-          </button>
-        ))}
-        {!liste.length && <p className="muet">Aucune recette ne correspond.</p>}
-      </div>
+      {mode === 'nos' && ids.length > 0 && (
+        <div className="grille-recettes">
+          {liste.map(([id, r]) => (
+            <CarteRecette key={id} r={r} sous={depuisQuand(derniers[id], auj)} onClick={() => { vibrer(); setVue({ id }); }} />
+          ))}
+          {!liste.length && <p className="muet">Aucune recette ne correspond. <button className="lien" onClick={() => changerMode('catalogue')}>Chercher dans le catalogue</button></p>}
+        </div>
+      )}
 
-      {vue && d.recettes[vue] && (
-        <FicheRecette d={d} id={vue} semaine={semaine} ecrire={ecrire} derniers={derniers}
-          onModifier={() => { setEdition(vue); setVue(null); }}
+      {mode === 'catalogue' && (
+        <>
+          <p className="petit muet">Des plats du quotidien rédigés pour l'appli. Ouvrez-en un pour l'ajouter à vos recettes ou le mettre directement au menu : les quantités suivent le nombre de parts.</p>
+          <div className="grille-recettes">
+            {listeCat.map((r) => (
+              <CarteRecette key={r.cat} r={r} marque={dansCarnet[r.cat] ? '✓ Dans nos recettes' : ''} onClick={() => { vibrer(); setVue({ cat: r }); }} />
+            ))}
+            {!listeCat.length && <p className="muet">Aucune recette ne correspond.</p>}
+          </div>
+        </>
+      )}
+
+      {fiche && (
+        <FicheRecette d={d} r={fiche.r} id={fiche.id} cat={fiche.cat} semaine={semaine} ecrire={ecrire} derniers={derniers} montrer={montrer}
+          onAjouter={() => { const id = ajouterDuCatalogue(d, ecrire, fiche.cat); montrer(`${fiche.r.nom} ajoutée à vos recettes.`); return id; }}
+          onModifier={() => { setEdition(fiche.id); setVue(null); }}
           onSupprimer={() => {
-            const r = d.recettes[vue];
-            const id = vue;
+            const { r, id } = fiche;
             ecrire({ [`recettes.${id}`]: SUPPR });
             setVue(null);
             montrer(`${r.nom} supprimée.`, () => ecrire({ [`recettes.${id}`]: r }));
           }}
-          montrer={montrer}
           onFermer={() => setVue(null)} />
       )}
-      {edition && <EditionRecette d={d} id={edition} ecrire={ecrire} onFermer={(id) => { setEdition(null); if (id) setVue(id); }} />}
+      {edition && <EditionRecette d={d} id={edition} ecrire={ecrire} onFermer={(id) => { setEdition(null); if (id) { setMode('nos'); setVue({ id }); } }} />}
     </div>
   );
 }
 
-function FicheRecette({ d, id, semaine, ecrire, derniers, onModifier, onSupprimer, onFermer, montrer }) {
-  const r = d.recettes[id];
+function CarteRecette({ r, sous, marque, onClick }) {
+  return (
+    <button className="carte carte-recette" onClick={onClick}>
+      <span className="emoji-grand">{r.emoji || '🍽️'}</span>
+      <span className="pile serre">
+        <b className="recette-nom">{r.nom}</b>
+        <span className="petit muet">
+          {[r.temps && `${r.temps} min`, `${(r.ingredients || []).length} ingrédients`].filter(Boolean).join(' · ')}
+        </span>
+        {sous && <span className="petit muet">{sous}</span>}
+        {marque && <span className="petit c-vert gras">{marque}</span>}
+      </span>
+      {(r.etiquettes || []).length > 0 && <span className="etiquettes">{r.etiquettes.map((e) => <span key={e} className="etiquette">{e}</span>)}</span>}
+    </button>
+  );
+}
+
+function FicheRecette({ d, r, id, cat, semaine, ecrire, derniers, onAjouter, onModifier, onSupprimer, onFermer, montrer }) {
   const base = nombre(r.parts) || d.reglages.parts || 2;
-  const [parts, setParts] = useState(d.reglages.parts || base);
+  const [parts, setParts] = useState(d.reglages.parts || 2);
   const [planifier, setPlanifier] = useState(false);
   const menu = d.semaines[semaine] || {};
   const qte = (i) => {
@@ -125,7 +159,10 @@ function FicheRecette({ d, id, semaine, ecrire, derniers, onModifier, onSupprime
 
   return (
     <Feuille titre={r.nom} onFermer={onFermer} large
-      pied={<>
+      pied={cat ? <>
+        {id ? <span className="petit c-vert gras pousse-gauche">✓ Dans nos recettes</span> : <button className="btn-blanc" onClick={onAjouter}><Icone d={IC.plus} taille={18} /> Ajouter à nos recettes</button>}
+        <button className="btn-noir" onClick={() => setPlanifier(!planifier)}><Icone d={IC.semaine} taille={18} /> Mettre au menu</button>
+      </> : <>
         <button className="lien rouge" onClick={onSupprimer}>Supprimer</button>
         <button className="btn-blanc" onClick={onModifier}><Icone d={IC.crayon} taille={18} /> Modifier</button>
         <button className="btn-noir" onClick={() => setPlanifier(!planifier)}><Icone d={IC.semaine} taille={18} /> Mettre au menu</button>
@@ -133,7 +170,7 @@ function FicheRecette({ d, id, semaine, ecrire, derniers, onModifier, onSupprime
       <div className="fiche-tete">
         <span className="emoji-geant">{r.emoji || '🍽️'}</span>
         <div className="pile serre">
-          <span className="muet">{[r.temps && `${r.temps} min`, depuisQuand(derniers[id])].filter(Boolean).join(' · ')}</span>
+          <span className="muet">{[r.temps && `${r.temps} min`, id ? depuisQuand(derniers[id]) : 'Recette du catalogue'].filter(Boolean).join(' · ')}</span>
           {(r.etiquettes || []).length > 0 && <span className="etiquettes">{r.etiquettes.map((e) => <span key={e} className="etiquette">{e}</span>)}</span>}
         </div>
       </div>
@@ -150,7 +187,8 @@ function FicheRecette({ d, id, semaine, ecrire, derniers, onModifier, onSupprime
                   return (
                     <button key={m} className={'mini-case' + (pris ? ' prise' : '')} title={pris ? 'Déjà un repas : il sera remplacé' : ''}
                       onClick={() => {
-                        ecrire({ [`semaines.${semaine}.${cleCase(i, m)}`]: { type: 'recette', recette: id, ...(parts !== (d.reglages.parts || 2) ? { parts } : {}) } });
+                        const rid = id || onAjouter();
+                        ecrire({ [`semaines.${semaine}.${cleCase(i, m)}`]: { type: 'recette', recette: rid, ...(parts !== (d.reglages.parts || 2) ? { parts } : {}) } });
                         onFermer();
                         montrer(`${r.nom} : ${j.toLowerCase()} ${l.toLowerCase()}.`, () => ecrire({ [`semaines.${semaine}.${cleCase(i, m)}`]: pris || SUPPR }));
                       }}>{l}</button>

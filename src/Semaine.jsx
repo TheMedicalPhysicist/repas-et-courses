@@ -5,6 +5,8 @@ import {
 } from './lib/courses.js';
 import { SUPPR } from './useCuisine.js';
 import { IC, Icone, Feuille, Compteur, vibrer } from './ui.jsx';
+import { CATALOGUE, chercherCatalogue } from './lib/catalogue.js';
+import { ajouterDuCatalogue } from './Recettes.jsx';
 
 export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montrer }) {
   const [choix, setChoix] = useState(null); // { jour, moment }
@@ -83,7 +85,7 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
         <ChoixRepas
           titre={`${JOURS[choix.jour]} ${MOMENTS.find((x) => x[0] === choix.moment)[1].toLowerCase()}`}
           repas={menu[cleCase(choix.jour, choix.moment)]}
-          d={d} derniers={derniers} partsDefaut={partsDefaut}
+          d={d} ecrire={ecrire} derniers={derniers} partsDefaut={partsDefaut}
           onChoisir={(r) => { ecrire({ [`semaines.${semaine}.${cleCase(choix.jour, choix.moment)}`]: r ?? SUPPR }); setChoix(null); }}
           onFermer={() => setChoix(null)}
         />
@@ -110,13 +112,16 @@ function CaseRepas({ label, repas, recettes, partsDefaut, onClick }) {
   );
 }
 
-function ChoixRepas({ titre, repas, d, derniers, partsDefaut, onChoisir, onFermer }) {
+function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir, onFermer }) {
   const [q, setQ] = useState('');
   const [parts, setParts] = useState(repas?.parts || partsDefaut);
   const liste = Object.entries(d.recettes)
     .filter(([, r]) => !q || cleIngredient(r.nom).includes(cleIngredient(q)) || (r.etiquettes || []).some((e) => cleIngredient(e).includes(cleIngredient(q))))
     .sort(([a], [b]) => (derniers[a]?.getTime() || 0) - (derniers[b]?.getTime() || 0));
   const choisir = (id) => onChoisir({ type: 'recette', recette: id, ...(parts !== partsDefaut ? { parts } : {}) });
+  // Le catalogue complète la recherche (sans les plats déjà dans le carnet).
+  const sources = new Set(Object.values(d.recettes).map((r) => r.source).filter(Boolean));
+  const duCatalogue = q.trim().length >= 2 ? chercherCatalogue(q).filter((r) => !sources.has(r.cat)).slice(0, 8) : [];
 
   return (
     <Feuille titre={titre} onFermer={onFermer}
@@ -132,15 +137,9 @@ function ChoixRepas({ titre, repas, d, derniers, partsDefaut, onChoisir, onFerme
       </div>
       <label className="recherche">
         <Icone d={IC.chercher} taille={18} />
-        <input data-focus className="in" placeholder="Chercher une recette ou taper un plat" value={q} onChange={(e) => setQ(e.target.value)}
+        <input data-focus className="in" placeholder="Chercher une recette (catalogue compris) ou taper un plat" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { if (liste.length === 1) choisir(liste[0][0]); else onChoisir({ type: 'texte', texte: q.trim() }); } }} />
       </label>
-      {q.trim() && (
-        <button className="choix-ligne" onClick={() => onChoisir({ type: 'texte', texte: q.trim() })}>
-          <span className="emoji">📝</span>
-          <span className="pile serre"><b>« {q.trim()} »</b><span className="petit muet">Sans recette, rien n'est ajouté aux courses</span></span>
-        </button>
-      )}
       <div className="choix-liste">
         {liste.map(([id, r]) => (
           <button key={id} className={'choix-ligne' + (repas?.recette === id ? ' active' : '')} onClick={() => choisir(id)}>
@@ -151,8 +150,29 @@ function ChoixRepas({ titre, repas, d, derniers, partsDefaut, onChoisir, onFerme
             </span>
           </button>
         ))}
-        {!liste.length && !q && <p className="muet petit">Aucune recette pour l'instant : tapez un plat ci-dessus, ou ajoutez vos recettes dans l'onglet Recettes.</p>}
+        {!liste.length && !q && <p className="muet petit">Aucune recette dans votre carnet pour l'instant : tapez un plat ci-dessus pour chercher parmi les {CATALOGUE.length} recettes du catalogue.</p>}
       </div>
+      {duCatalogue.length > 0 && (
+        <div className="choix-liste">
+          <span className="lbl">Dans le catalogue</span>
+          {duCatalogue.map((r) => (
+            <button key={r.cat} className="choix-ligne" onClick={() => choisir(ajouterDuCatalogue(d, ecrire, r))}>
+              <span className="emoji">{r.emoji}</span>
+              <span className="pile serre">
+                <b>{r.nom}</b>
+                <span className="petit muet">{r.temps} min · s'ajoute aussi à vos recettes</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {q.trim() && (
+        <button className="choix-ligne" onClick={() => onChoisir({ type: 'texte', texte: q.trim() })}>
+          <span className="emoji">📝</span>
+          <span className="pile serre"><b>« {q.trim()} »</b><span className="petit muet">Sans recette, rien n'est ajouté aux courses</span></span>
+        </button>
+      )}
+      {!q && liste.length > 0 && <p className="muet petit">Tapez un nom pour chercher aussi dans les {CATALOGUE.length} recettes du catalogue.</p>}
     </Feuille>
   );
 }

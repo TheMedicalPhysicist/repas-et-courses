@@ -800,3 +800,10 @@ h3 { font-family: var(--titre); font-size: 17px; margin: 0; }
 .petite-puce { min-height: 32px; padding: 0 10px; font-size: 12.5px; color: var(--muet); margin-right: 4px; }
 .toast { min-width: min(380px, calc(100% - 32px)); justify-content: space-between; }
 .compteur { align-self: flex-start; }
+.segment-large { display: flex; width: 100%; }
+.segment-large button { flex: 1; min-height: 44px; font-size: 15px; }
+.pousse-gauche { margin-right: auto; }
+@media (max-width: 760px) {
+  .feuille-pied > .btn-noir, .feuille-pied > .btn-blanc { flex: 1 1 0; min-width: 0; padding: 0 10px; }
+  .feuille-pied > .btn-noir svg, .feuille-pied > .btn-blanc svg { display: none; }
+}
