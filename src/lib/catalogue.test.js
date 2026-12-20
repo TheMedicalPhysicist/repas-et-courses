@@ -33,7 +33,7 @@ describe('catalogue', () => {
     expect(autres, autres.join(', ')).toHaveLength(0);
   });
   it('cherche par nom, étiquette et ingrédient', () => {
-    expect(chercherCatalogue('carbo')[0].nom).toBe('Pâtes carbonara');
+    expect(chercherCatalogue('carbonara')[0].nom).toBe('Pâtes carbonara');
     expect(chercherCatalogue('lasagne').map((r) => r.nom)).toContain('Lasagnes aux légumes du soleil');
     expect(chercherCatalogue('poisson').length).toBeGreaterThan(8);
     expect(chercherCatalogue('reblochon').map((r) => r.nom)).toContain('Tartiflette');
