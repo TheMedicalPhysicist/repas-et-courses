@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RAYONS, listeDuMenu, parRayon, devinerRayon, cleIngredient, titreSemaine, decalerSemaine, lundiDe } from './lib/courses.js';
+import { RAYONS, listeDuMenu, parRayon, devinerRayon, cleIngredient, lireArticle, titreSemaine, decalerSemaine, lundiDe } from './lib/courses.js';
 import { SUPPR, nouvelId } from './useCuisine.js';
 import { PERSONNES } from './App.jsx';
 import { IC, Icone, Feuille, vibrer } from './ui.jsx';
@@ -42,18 +42,17 @@ export default function Courses({ d, ecrire, qui, semaine, setSemaine, ouvrir, m
     else ecrire({ [`liste.${a.id}.coche`]: !a.coche });
   };
   const ajouter = (nom, rayon) => {
-    const n = nom.trim();
-    if (!n) return;
-    const deja = Object.entries(d.liste).find(([, a]) => cleIngredient(a.nom) === cleIngredient(n));
+    if (!nom.trim()) return;
+    const { nom: propre, qte } = lireArticle(nom);
+    const deja = Object.entries(d.liste).find(([, a]) => cleIngredient(a.nom) === cleIngredient(propre));
     if (deja) {
-      if (deja[1].coche) ecrire({ [`liste.${deja[0]}.coche`]: false });
-      montrer(`${deja[1].nom} est déjà dans la liste.`);
+      const [id, a] = deja;
+      const changeQte = qte && qte !== a.qte;
+      if (a.coche || changeQte) ecrire({ ...(a.coche ? { [`liste.${id}.coche`]: false } : {}), ...(changeQte ? { [`liste.${id}.qte`]: qte } : {}) });
+      if (changeQte) montrer(`${a.nom} : quantité notée, ${qte}.`, () => ecrire({ [`liste.${id}`]: a }));
+      else montrer(a.coche ? `${a.nom} est de nouveau à acheter.` : `${a.nom} est déjà dans la liste.`);
       return;
     }
-    // « 2 kg pommes » ou « pommes x3 » : la quantité est gardée à part.
-    const m = n.match(/^(\d+[.,]?\d*\s*(?:kg|g|l|cl|ml)?)\s+(.+)$/i) || n.match(/^(.+?)\s+[x×](\d+)$/i);
-    const [nomArt, qte] = m ? (/^\d/.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]]) : [n, ''];
-    const propre = nomArt.charAt(0).toUpperCase() + nomArt.slice(1);
     ecrire({ [`liste.${nouvelId()}`]: { nom: propre, qte, rayon: rayon || devinerRayon(propre), coche: false, par: qui || '', ordre: Date.now() } });
   };
   const retirerCoches = () => {
@@ -84,7 +83,7 @@ export default function Courses({ d, ecrire, qui, semaine, setSemaine, ouvrir, m
       <form className="carte ajout-article" onSubmit={(e) => { e.preventDefault(); ajouter(texte); setTexte(''); }}>
         <label className="recherche">
           <Icone d={IC.plus} taille={18} />
-          <input className="in" placeholder="Ajouter un article (ex. 2 kg pommes)" value={texte} onChange={(e) => setTexte(e.target.value)} aria-label="Ajouter un article" enterKeyHint="done" />
+          <input className="in" placeholder="Ex. 2 kg de pommes" value={texte} onChange={(e) => setTexte(e.target.value)} aria-label="Ajouter un article" enterKeyHint="done" />
         </label>
         <button className="btn-noir" type="submit" disabled={!texte.trim()}>Ajouter</button>
         {suggestions.length > 0 && (
@@ -106,16 +105,16 @@ export default function Courses({ d, ecrire, qui, semaine, setSemaine, ouvrir, m
 
       {articles.length > 0 ? (
         <>
-          <div className="carte progression">
+          <div className={'carte progression' + (faits === articles.length ? ' finie' : '')}>
             <div className="titre-ligne">
               <b>{faits === articles.length ? 'Tout est dans le caddie 🎉' : `${faits} sur ${articles.length} dans le caddie`}</b>
               {Object.values(d.liste).some((a) => a.coche) && <button className="lien" onClick={retirerCoches}>Retirer les cochés</button>}
             </div>
-            <span className="barre-prog"><span style={{ width: (articles.length ? (faits / articles.length) * 100 : 0) + '%' }} /></span>
+            <span className="barre-prog" aria-hidden="true"><span style={{ width: (articles.length ? (faits / articles.length) * 100 : 0) + '%' }} /></span>
           </div>
           {groupes.map((g) => (
-            <section key={g.k} className="carte rayon" aria-label={g.label}>
-              <h2 className="rayon-titre"><span aria-hidden="true">{g.emoji}</span> {g.label} <span className="muet petit">{g.articles.filter((a) => !a.coche).length || '✓'}</span></h2>
+            <section key={g.k} className={`carte rayon r-${g.k}` + (g.articles.every((a) => a.coche) ? ' fini' : '')} aria-label={g.label}>
+              <h2 className="rayon-titre"><span className="medaillon" aria-hidden="true">{g.emoji}</span> {g.label} <span className="rayon-reste">{g.articles.filter((a) => !a.coche).length || <Icone d={IC.check} taille={16} />}</span></h2>
               <ul className="articles">
                 {g.articles.map((a) => (
                   <li key={a.id} className={'article' + (a.coche ? ' coche' : '')}>
@@ -123,7 +122,7 @@ export default function Courses({ d, ecrire, qui, semaine, setSemaine, ouvrir, m
                       <span className="rond-coche">{a.coche && <Icone d={IC.check} taille={16} />}</span>
                     </button>
                     <button className="article-txt" onClick={() => (a.menu ? cocher(a) : setEdition(a.id))}>
-                      <span className="article-nom">{a.nom}{a.qte || a.quantite ? <span className="article-qte"> {a.quantite || a.qte}</span> : null}</span>
+                      <span className="article-nom">{a.nom}{a.qte || a.quantite ? <>{' '}<span className="article-qte">{a.quantite || a.qte}</span></> : null}</span>
                       <span className="article-sous">{a.menu ? a.plats.join(', ') : a.par ? `Ajouté par ${PERSONNES[a.par] || a.par}` : 'Ajouté à la main'}</span>
                     </button>
                     {a.menu && !a.coche && (
@@ -170,7 +169,7 @@ export default function Courses({ d, ecrire, qui, semaine, setSemaine, ouvrir, m
             <button className="btn-noir" onClick={() => setEdition(null)}>OK</button>
           </>}>
           <label className="champ"><span className="lbl">Nom</span>
-            <input data-focus className="in" value={art.nom} onChange={(e) => ecrire({ [`liste.${edition}.nom`]: e.target.value })} /></label>
+            <input data-focus="ordi" className="in" value={art.nom} onChange={(e) => ecrire({ [`liste.${edition}.nom`]: e.target.value })} /></label>
           <label className="champ"><span className="lbl">Quantité</span>
             <input className="in" value={art.qte || ''} placeholder="ex. 2, 500 g, 1 paquet" onChange={(e) => ecrire({ [`liste.${edition}.qte`]: e.target.value })} /></label>
           <label className="champ"><span className="lbl">Rayon</span>

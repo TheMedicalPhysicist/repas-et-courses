@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
 import {
   JOURS, MOMENTS, SPECIAUX, cleCase, dateDuJour, decalerSemaine, titreSemaine, lundiDe,
-  listeDuMenu, derniersRepas, depuisQuand, cleIngredient,
+  listeDuMenu, derniersRepas, depuisQuand, cleIngredient, duree,
 } from './lib/courses.js';
 import { SUPPR } from './useCuisine.js';
-import { IC, Icone, Feuille, Compteur, vibrer } from './ui.jsx';
+import { IC, Icone, Feuille, Compteur, vibrer, useTelephone } from './ui.jsx';
 import { CATALOGUE, chercherCatalogue } from './lib/catalogue.js';
 import { ajouterDuCatalogue } from './Recettes.jsx';
 
 export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montrer }) {
   const [choix, setChoix] = useState(null); // { jour, moment }
   const [histo, setHisto] = useState(false);
+  const [deplies, setDeplies] = useState({}); // jours passés rouverts (téléphone)
+  const tel = useTelephone();
   const menu = d.semaines[semaine] || {};
   const partsDefaut = d.reglages.parts || 2;
   const auj = new Date();
@@ -44,7 +46,9 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
 
   const debut = dateDuJour(semaine, 0);
   const fin = dateDuJour(semaine, 6);
-  const plage = `${debut.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} au ${fin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
+  const court = (x, options) => x.toLocaleDateString('fr-FR', options);
+  const plage = `${court(debut, debut.getMonth() === fin.getMonth() ? { day: 'numeric' } : { day: 'numeric', month: 'short' })} au ${court(fin, { day: 'numeric', month: 'short' })}`;
+  const emojiDe = (r) => (!r?.type || r.type === 'rien' ? null : r.type === 'recette' ? d.recettes[r.recette]?.emoji || '🍽️' : r.type === 'texte' ? '📝' : SPECIAUX[r.type]?.emoji);
 
   return (
     <div className="pile large">
@@ -52,7 +56,7 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
         <button className="rond" aria-label="Semaine précédente" onClick={() => setSemaine(decalerSemaine(semaine, -1))}><Icone d={IC.gauche} /></button>
         <div className="nav-semaine-titre">
           <b>{titreSemaine(semaine, auj)}</b>
-          <span className="petit muet">Du {plage} · {nbPrevus}/14 repas prévus</span>
+          <span className="petit muet">Du {plage} · {nbPrevus}/14 repas</span>
         </div>
         <button className="rond" aria-label="Semaine suivante" onClick={() => setSemaine(decalerSemaine(semaine, 1))}><Icone d={IC.droite} /></button>
       </div>
@@ -60,10 +64,10 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
       <div className="actions-semaine">
         {semaine !== ici && <button className="btn-blanc" onClick={() => setSemaine(ici)}>Revenir à cette semaine</button>}
         {Object.keys(precedente).length > 0 && (
-          <button className="btn-blanc" onClick={recopier}><Icone d={IC.copier} taille={18} /> Recopier la semaine d'avant</button>
+          <button className="btn-blanc" aria-label="Recopier la semaine d'avant" onClick={recopier}><Icone d={IC.copier} taille={18} /> {tel ? 'Recopier' : "Recopier la semaine d'avant"}</button>
         )}
         {passees.length > 0 && <button className="btn-blanc" onClick={() => setHisto(true)}><Icone d={IC.horloge} taille={18} /> Historique</button>}
-        {nbPrevus > 0 && <button className="lien" onClick={vider}>Vider la semaine</button>}
+        {nbPrevus > 0 && <button className="lien" aria-label="Vider la semaine" onClick={vider}>{tel ? 'Vider' : 'Vider la semaine'}</button>}
         <button className="btn-noir pousse" onClick={() => ouvrir('courses')}>
           <Icone d={IC.courses} taille={18} /> {aAcheter ? `${aAcheter} article${aAcheter > 1 ? 's' : ''} à acheter` : 'Voir la liste de courses'}
         </button>
@@ -74,6 +78,19 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
           const date = dateDuJour(semaine, j);
           const estAuj = date.toDateString() === auj.toDateString();
           const passe = date < new Date(auj.getFullYear(), auj.getMonth(), auj.getDate());
+          // Sur téléphone, les jours passés de la semaine se replient : aujourd'hui remonte à l'écran.
+          const cleJour = `${semaine}-${j}`;
+          if (tel && passe && semaine === ici && !deplies[cleJour]) {
+            const apercu = MOMENTS.map(([m]) => emojiDe(menu[cleCase(j, m)])).filter(Boolean);
+            return (
+              <button key={j} className="carte jour-replie" aria-expanded="false" aria-label={`${nom} ${date.getDate()} : voir les repas`} onClick={() => setDeplies({ ...deplies, [cleJour]: true })}>
+                <span className="jour-nom">{nom}</span>
+                <span className="jour-date">{date.getDate()}</span>
+                <span className="jour-apercu">{apercu.length ? apercu.map((e, k) => <span key={k}>{e}</span>) : <span className="petit muet">Rien de prévu</span>}</span>
+                <Icone d={IC.bas} taille={18} />
+              </button>
+            );
+          }
           return (
             <section key={j} className={'carte jour' + (estAuj ? ' aujourdhui' : '') + (passe ? ' passe' : '')} aria-label={`${nom} ${date.getDate()}`}>
               <div className="jour-tete">
@@ -97,7 +114,14 @@ export default function Semaine({ d, ecrire, semaine, setSemaine, ouvrir, montre
           titre={`${JOURS[choix.jour]} ${MOMENTS.find((x) => x[0] === choix.moment)[1].toLowerCase()}`}
           repas={menu[cleCase(choix.jour, choix.moment)]}
           d={d} ecrire={ecrire} derniers={derniers} partsDefaut={partsDefaut}
-          onChoisir={(r) => { ecrire({ [`semaines.${semaine}.${cleCase(choix.jour, choix.moment)}`]: r ?? SUPPR }); setChoix(null); }}
+          onChoisir={(r) => {
+            const champ = `semaines.${semaine}.${cleCase(choix.jour, choix.moment)}`;
+            const avant = menu[cleCase(choix.jour, choix.moment)];
+            ecrire({ [champ]: r ?? SUPPR });
+            setChoix(null);
+            if (!r && avant) montrer('Repas retiré du menu.', () => ecrire({ [champ]: avant }));
+          }}
+          onParts={(r) => ecrire({ [`semaines.${semaine}.${cleCase(choix.jour, choix.moment)}`]: r })}
           onFermer={() => setChoix(null)}
         />
       )}
@@ -123,7 +147,7 @@ function CaseRepas({ label, repas, recettes, partsDefaut, onClick }) {
   );
 }
 
-function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir, onFermer }) {
+function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir, onParts, onFermer }) {
   const [q, setQ] = useState('');
   const [parts, setParts] = useState(repas?.parts || partsDefaut);
   const liste = Object.entries(d.recettes)
@@ -144,11 +168,11 @@ function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir,
       </div>
       <div className="ligne-parts">
         <span className="lbl"><Icone d={IC.parts} taille={18} /> Nombre de parts</span>
-        <Compteur valeur={parts} onChange={(n) => { setParts(n); if (repas?.type === 'recette') onChoisir({ ...repas, parts: n }); }} label="Nombre de parts" />
+        <Compteur valeur={parts} onChange={(n) => { setParts(n); if (repas?.type === 'recette') onParts({ ...repas, parts: n }); }} label="Nombre de parts" />
       </div>
       <label className="recherche">
         <Icone d={IC.chercher} taille={18} />
-        <input data-focus className="in" placeholder="Chercher une recette (catalogue compris) ou taper un plat" value={q} onChange={(e) => setQ(e.target.value)}
+        <input data-focus="ordi" className="in" aria-label="Chercher une recette, catalogue compris, ou taper un plat" placeholder="Chercher ou taper un plat" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { if (liste.length === 1) choisir(liste[0][0]); else onChoisir({ type: 'texte', texte: q.trim() }); } }} />
       </label>
       <div className="choix-liste">
@@ -157,7 +181,7 @@ function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir,
             <span className="emoji">{r.emoji || '🍽️'}</span>
             <span className="pile serre">
               <b>{r.nom}</b>
-              <span className="petit muet">{depuisQuand(derniers[id])}{r.temps ? ` · ${r.temps} min` : ''}</span>
+              <span className="petit muet">{depuisQuand(derniers[id])}{r.temps ? ` · ${duree(r.temps)}` : ''}</span>
             </span>
           </button>
         ))}
@@ -171,7 +195,7 @@ function ChoixRepas({ titre, repas, d, ecrire, derniers, partsDefaut, onChoisir,
               <span className="emoji">{r.emoji}</span>
               <span className="pile serre">
                 <b>{r.nom}</b>
-                <span className="petit muet">{r.temps} min · s'ajoute aussi à vos recettes</span>
+                <span className="petit muet">{duree(r.temps)} · s'ajoute aussi à vos recettes</span>
               </span>
             </button>
           ))}
@@ -220,7 +244,7 @@ function Historique({ d, semaines, cible, auj, onReprendre, onFermer }) {
               <button className="histo-tete" onClick={() => setOuverte(ouv ? null : cle)} aria-expanded={ouv}>
                 <span className="pile serre">
                   <b>{titreSemaine(cle, auj)}</b>
-                  <span className="petit muet">Semaine du {debut} · {nb} repas</span>
+                  <span className="petit muet">{titreSemaine(cle, auj).startsWith('Semaine du') ? '' : `Du ${debut} · `}{nb} repas</span>
                 </span>
                 <span className="histo-apercu">{liste.slice(0, 5).map(([n, e]) => <span key={n} title={n}>{e}</span>)}</span>
               </button>

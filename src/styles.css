@@ -701,7 +701,7 @@ h3 { font-family: var(--titre); font-size: 17px; margin: 0; }
 .jours { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
 .jour { padding: 16px; gap: 8px; }
 .jour.passe { opacity: .7; }
-.jour.aujourdhui { box-shadow: 0 0 0 2px var(--accent-nav, var(--encre)), var(--ombre, none); }
+.jour.aujourdhui { box-shadow: 0 0 0 2px var(--accent-nav, var(--encre)), var(--ombre, 0 0 0 0 transparent); }
 .jour-tete { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 2px; }
 .jour-nom { font-family: var(--titre); font-weight: 600; font-size: 17px; }
 .jour-date { color: var(--muet2); font-weight: 600; }
@@ -815,3 +815,86 @@ h3 { font-family: var(--titre); font-size: 17px; margin: 0; }
 .histo-plats { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14.5px; }
 .histo-plats li span { display: inline-block; width: 24px; }
 .saison h2 { margin: 0; }
+
+/* =====================================================================
+   Finitions (24/12) : lisibilité, repères visuels, confort au pouce
+   ===================================================================== */
+.toast { z-index: 40; } /* visible aussi quand une fiche est ouverte */
+
+/* Pastille ronde derrière les emojis : même repère pour les rayons et les recettes */
+.medaillon { --teinte: var(--accent-nav, var(--flo)); width: 34px; height: 34px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 18px; line-height: 1;
+  background: color-mix(in srgb, var(--teinte) 13%, var(--carte)); }
+.grand-medaillon { width: 58px; height: 58px; border-radius: 18px; font-size: 32px; }
+.medaillon-geant { width: 84px; height: 84px; border-radius: 26px; font-size: 48px; }
+.r-fruits-legumes .medaillon { --teinte: #2E9E5B; }
+.r-frais .medaillon { --teinte: #E0A91B; }
+.r-boucherie .medaillon { --teinte: #D9483B; }
+.r-boulangerie .medaillon { --teinte: #C27A35; }
+.r-epicerie .medaillon { --teinte: #E07A2E; }
+.r-surgeles .medaillon { --teinte: #2B9ED6; }
+.r-boissons .medaillon { --teinte: #7B5BD6; }
+.r-maison .medaillon { --teinte: #1C9C98; }
+.r-chats .medaillon { --teinte: #D15A97; }
+.r-autre .medaillon { --teinte: #6B7280; }
+:root:is([data-theme="sombre"], [data-theme="radio"], [data-theme="neon"]) .medaillon { background: color-mix(in srgb, var(--teinte) 26%, var(--carte)); }
+
+/* Semaine */
+.jour.passe { opacity: 1; background: color-mix(in srgb, var(--carte) 60%, var(--fond)); }
+.jour.passe .emoji { opacity: .75; }
+.case-nom { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; overflow-wrap: anywhere; }
+.jour-replie { flex-direction: row; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 10px 18px; border: var(--bord-carte, 0); text-align: left; background: color-mix(in srgb, var(--carte) 60%, var(--fond)); }
+.jour-replie svg { color: var(--muet2); flex: none; }
+.jour-apercu { margin-left: auto; display: flex; gap: 6px; font-size: 18px; line-height: 1; }
+@media (min-width: 1000px) { .jours { grid-template-columns: repeat(4, minmax(0, 1fr)); } .case-repas { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 72px; padding: 10px 12px; } .case-moment { width: auto; } .case-plat { gap: 8px; width: 100%; flex: none; } .jour { padding: 14px; } }
+
+/* Courses */
+.article-qte { white-space: nowrap; }
+.article.coche .article-sous { opacity: 1; }
+.rayon-titre { gap: 10px; }
+.rayon-reste { margin-left: auto; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; background: var(--gris); color: var(--muet); font: 700 13px Inter, sans-serif; letter-spacing: 0; }
+.rayon.fini .rayon-reste { background: var(--vert-clair); color: var(--bon-txt); padding: 0; }
+.barre-prog > span { transition: width .35s cubic-bezier(.2, .7, .2, 1); }
+.progression.finie { --barre: var(--vert); }
+.petite-puce { position: relative; }
+.petite-puce::after { content: ''; position: absolute; inset: -7px -6px; } /* zone d'appui de 44 px */
+
+/* Recettes */
+.mini-recette { border-radius: 20px; }
+.produits { background: none; border: 0; padding: 0; text-align: left; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.produits.tout { display: block; }
+.carte-recette { align-items: center; align-content: flex-start; }
+.mini-emoji { display: block; font-size: 15px; line-height: 1.1; }
+.mini-case { min-height: 46px; }
+
+/* Historique : cartes visibles sur le fond de la fenêtre */
+.histo-semaine { background: var(--carte2); border-radius: 18px; }
+.feuille-corps .compteur button { background: var(--carte); }
+
+/* Réglages */
+.reglages-tete { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 0 12px; }
+.reglages-compte { border-top: 0; padding-top: 4px; }
+.reglages-compte .in { background: var(--carte2); min-height: 44px; }
+.reglages-compte .segment button { flex: 1; }
+
+@media (max-width: 760px) {
+  .actions-semaine { gap: 8px; }
+  .actions-semaine .pousse { order: -1; }
+  .actions-semaine .btn-blanc { flex: 1 1 auto; padding: 0 12px; }
+  .actions-semaine .lien { padding: 0 8px; }
+  .jours { gap: 10px; }
+  .speciaux { display: grid; grid-template-columns: 1fr 1fr; }
+  .speciaux .puce { padding: 0 8px; font-size: 13.5px; }
+  .progression { position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 5; padding: 8px 16px 14px; box-shadow: 0 6px 18px rgba(10, 12, 20, .10); }
+  .progression .titre-ligne { min-height: 40px; }
+  .progression .barre-prog { margin: 0; height: 8px; }
+  .progression .lien { min-height: 40px; }
+  /* Les listes qui défilent vont jusqu'aux bords de l'écran */
+  main .defile, main .puces.defile { margin: 0 -16px; padding: 2px 16px; scroll-padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .barre-prog > span { transition: none; } }
+
+/* Finitions propres aux thèmes */
+:root:is([data-theme="sombre"], [data-theme="radio"], [data-theme="neon"]) .segment button[aria-pressed="true"] { background: var(--bord); } /* onglet choisi bien visible */
+:root[data-theme="radio"] .rayon-titre::before { display: none; } /* la pastille du rayon suffit */
+:root[data-theme="neon"] .feuille-pied .btn-noir { text-transform: none; letter-spacing: 0; } /* le texte débordait du bouton */
+main .ressortir.defile { padding-bottom: 28px; margin-bottom: -26px; } /* ombre des cartes non coupée */

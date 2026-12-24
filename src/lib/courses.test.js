@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   lundiDe, decalerSemaine, titreSemaine, cleIngredient, devinerRayon, listeDuMenu, parRayon,
-  derniersRepas, depuisQuand, aRessortir, texteQuantite, nombre,
+  derniersRepas, depuisQuand, aRessortir, texteQuantite, nombre, lireArticle, duree,
 } from './courses.js';
 
 describe('semaines', () => {
@@ -107,5 +107,24 @@ describe('recettes à ressortir', () => {
   it('propose les plus anciennes', () => {
     const r = { a: {}, b: {}, c: {}, d: {} };
     expect(aRessortir(r, d, auj)).toEqual(['d', 'b']);
+  });
+});
+
+describe('saisie et affichage', () => {
+  it('sépare la quantité du nom', () => {
+    expect(lireArticle('2 kg pommes')).toEqual({ nom: 'Pommes', qte: '2 kg' });
+    expect(lireArticle('2 kg de pommes')).toEqual({ nom: 'Pommes', qte: '2 kg' });
+    expect(lireArticle("1 l d'huile d'olive")).toEqual({ nom: "Huile d'olive", qte: '1 l' });
+    expect(lireArticle('6 œufs')).toEqual({ nom: 'Œufs', qte: '6' });
+    expect(lireArticle('pommes x3')).toEqual({ nom: 'Pommes', qte: '3' });
+    expect(lireArticle(' litière ')).toEqual({ nom: 'Litière', qte: '' });
+    expect(lireArticle('2 desserts')).toEqual({ nom: 'Desserts', qte: '2' });
+  });
+  it('écrit les durées en heures', () => {
+    expect(duree(45)).toBe('45 min');
+    expect(duree(60)).toBe('1 h');
+    expect(duree(135)).toBe('2 h 15');
+    expect(duree(65)).toBe('1 h 05');
+    expect(duree('')).toBe('');
   });
 });
