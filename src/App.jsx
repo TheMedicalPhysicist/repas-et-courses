@@ -33,6 +33,23 @@ export default function App({ user, onLogout }) {
     else if (!themeCompte && qui && !themeChoisi()) { choisirTheme(THEME_DE[qui]); setTheme(THEME_DE[qui]); }
   }, [themeCompte, qui]);
   useEffect(() => { appliquerTheme(theme); }, [theme]);
+  // Appli rouverte après un changement de semaine : « Cette semaine » suit le calendrier.
+  useEffect(() => {
+    let connue = lundiDe();
+    const suivre = () => {
+      const avant = connue;
+      connue = lundiDe();
+      if (connue !== avant) setSemaine((s) => (s === avant ? connue : s));
+    };
+    document.addEventListener('visibilitychange', suivre);
+    return () => document.removeEventListener('visibilitychange', suivre);
+  }, []);
+  useEffect(() => {
+    if (!menuOuvert) return undefined;
+    const t = (e) => e.key === 'Escape' && setMenuOuvert(false);
+    document.addEventListener('keydown', t);
+    return () => document.removeEventListener('keydown', t);
+  }, [menuOuvert]);
   const minuteur = useRef();
   const montrer = (texte, action) => {
     clearTimeout(minuteur.current);
@@ -101,9 +118,13 @@ export default function App({ user, onLogout }) {
       {menuOuvert && (
         <div className="feuille-fond" onClick={() => setMenuOuvert(false)}>
           <div className="feuille" role="dialog" aria-label="Réglages" onClick={(e) => e.stopPropagation()}>
+            <div className="reglages-tete">
+              <h2>Réglages</h2>
+              <button className="rond" aria-label="Fermer" onClick={() => setMenuOuvert(false)}><Icone d={IC.fermer} taille={20} /></button>
+            </div>
             <div className="pile reglages-compte">
               <span className="lbl">Thème</span>
-              <select className="in" value={theme} onChange={(e) => { setTheme(e.target.value); choisirTheme(e.target.value); ecrire({ [`themes.${uid}`]: e.target.value }); }}>
+              <select className="in" aria-label="Thème" value={theme} onChange={(e) => { setTheme(e.target.value); choisirTheme(e.target.value); ecrire({ [`themes.${uid}`]: e.target.value }); }}>
                 {THEMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
               <span className="lbl">Ce compte est celui de</span>
@@ -113,7 +134,7 @@ export default function App({ user, onLogout }) {
                 ))}
               </div>
               <span className="lbl">Parts par repas, par défaut</span>
-              <select className="in" value={donnees.reglages.parts || 2} onChange={(e) => ecrire({ 'reglages.parts': Number(e.target.value) })}>
+              <select className="in" aria-label="Parts par repas, par défaut" value={donnees.reglages.parts || 2} onChange={(e) => ecrire({ 'reglages.parts': Number(e.target.value) })}>
                 {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} part{n > 1 ? 's' : ''}</option>)}
               </select>
               <span className="petit muet compte-mail">{DEMO ? 'Mode aperçu' : `Connecté : ${user?.email}`}</span>

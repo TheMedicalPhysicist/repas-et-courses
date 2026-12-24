@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Icônes au trait (24 × 24).
 export const IC = {
@@ -9,6 +9,7 @@ export const IC = {
   plus: 'M12 5v14M5 12h14',
   gauche: 'M15 5l-7 7 7 7',
   droite: 'M9 5l7 7-7 7',
+  bas: 'M6 9l6 6 6-6',
   fermer: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7',
   chercher: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
@@ -32,18 +33,37 @@ export function Icone({ d, taille = 22, className }) {
 /** Petite vibration au toucher (Android seulement : iPhone ne le permet pas aux applis web). */
 export const vibrer = () => { try { navigator.vibrate?.(8); } catch { /* rien */ } };
 
-/** Feuille qui monte du bas sur téléphone, fenêtre centrée sur ordinateur. Échap ou clic dehors pour fermer. */
-export function Feuille({ titre, onFermer, children, pied, large }) {
-  const ref = useRef(null);
+/** Vrai sur un écran de téléphone, même si on tourne l'appareil ou redimensionne la fenêtre. */
+export function useTelephone() {
+  const [tel, setTel] = useState(() => matchMedia('(max-width: 760px)').matches);
   useEffect(() => {
-    const t = (e) => e.key === 'Escape' && onFermer();
+    const m = matchMedia('(max-width: 760px)');
+    const suivre = () => setTel(m.matches);
+    m.addEventListener('change', suivre);
+    return () => m.removeEventListener('change', suivre);
+  }, []);
+  return tel;
+}
+
+/**
+ * Feuille qui monte du bas sur téléphone, fenêtre centrée sur ordinateur. Échap ou clic dehors pour fermer,
+ * sauf avec `garder` (saisie en cours : seuls les boutons ferment).
+ * `data-focus="ordi"` : champ visé seulement avec un clavier, pour ne pas couvrir la liste sur téléphone.
+ */
+export function Feuille({ titre, onFermer, children, pied, large, garder }) {
+  const ref = useRef(null);
+  const fermer = useRef();
+  fermer.current = () => { if (!garder) onFermer(); };
+  useEffect(() => {
+    const t = (e) => e.key === 'Escape' && fermer.current();
     document.addEventListener('keydown', t);
     document.body.classList.add('fige');
-    ref.current?.querySelector('[data-focus]')?.focus();
+    const cible = ref.current?.querySelector('[data-focus]');
+    if (cible && (cible.dataset.focus !== 'ordi' || matchMedia('(hover: hover)').matches)) cible.focus();
     return () => { document.removeEventListener('keydown', t); document.body.classList.remove('fige'); };
   }, []); // eslint-disable-line
   return (
-    <div className="voile" onClick={onFermer}>
+    <div className="voile" onClick={() => fermer.current()}>
       <div ref={ref} className={'feuille-bas' + (large ? ' large' : '')} role="dialog" aria-modal="true" aria-label={titre} onClick={(e) => e.stopPropagation()}>
         <div className="feuille-tete">
           <h2>{titre}</h2>

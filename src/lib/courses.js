@@ -99,6 +99,26 @@ export function devinerRayon(nom) {
   return 'autre';
 }
 
+/**
+ * Lit un article tapé à la main : « 2 kg de pommes » ou « pommes x3 » -> { nom, qte }.
+ * La quantité est gardée à part du nom.
+ */
+export function lireArticle(texte) {
+  const t = String(texte || '').trim();
+  const devant = t.match(/^(\d+[.,]?\d*\s*(?:kg|g|l|cl|ml)?)\s+(?:de\s+|d['’]\s*)?(.+)$/i);
+  const derriere = !devant && t.match(/^(.+?)\s+[x×](\d+)$/i);
+  const [nom, qte] = devant ? [devant[2], devant[1]] : derriere ? [derriere[1], derriere[2]] : [t, ''];
+  return { nom: nom.charAt(0).toUpperCase() + nom.slice(1), qte };
+}
+
+/** Durée lisible : 45 -> « 45 min », 135 -> « 2 h 15 ». */
+export function duree(minutes) {
+  const n = Number(minutes);
+  if (!n) return '';
+  if (n < 60) return `${n} min`;
+  return `${Math.floor(n / 60)} h${n % 60 ? ' ' + deux(n % 60) : ''}`;
+}
+
 /* ---------- Quantités ---------- */
 const FAMILLES = { g: ['masse', 1], kg: ['masse', 1000], ml: ['volume', 1], cl: ['volume', 10], l: ['volume', 1000] };
 export const nombre = (v) => {

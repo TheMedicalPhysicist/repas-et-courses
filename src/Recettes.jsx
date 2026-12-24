@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ETIQUETTES, UNITES, RAYONS, JOURS, MOMENTS, cleCase, devinerRayon, derniersRepas, depuisQuand,
-  aRessortir, cleIngredient, nombre, titreSemaine,
+  aRessortir, cleIngredient, nombre, titreSemaine, duree, SPECIAUX,
 } from './lib/courses.js';
 import { SUPPR, nouvelId } from './useCuisine.js';
 import { IC, Icone, Feuille, Compteur, vibrer } from './ui.jsx';
@@ -26,6 +26,7 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
   const [filtre, setFiltre] = useState('');
   const [vue, setVue] = useState(null); // { id } pour le carnet, { cat } pour le catalogue
   const [edition, setEdition] = useState(null); // id ou 'nouvelle'
+  const [toutSaison, setToutSaison] = useState(false);
   const auj = new Date();
   const derniers = useMemo(() => derniersRepas(d.semaines, auj), [d.semaines]); // eslint-disable-line
   const dansCarnet = useMemo(() => Object.fromEntries(Object.entries(d.recettes).filter(([, r]) => r.source).map(([id, r]) => [r.source, id])), [d.recettes]);
@@ -55,7 +56,7 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
       <div className="barre-recettes">
         <label className="recherche">
           <Icone d={IC.chercher} taille={18} />
-          <input className="in" placeholder={mode === 'nos' ? 'Chercher un plat ou un ingrédient' : `Chercher parmi ${CATALOGUE.length} recettes (plat, ingrédient…)`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une recette" />
+          <input className="in" placeholder="Chercher un plat ou un ingrédient" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une recette" />
         </label>
         {mode === 'nos' && <button className="btn-noir" onClick={() => setEdition('nouvelle')}><Icone d={IC.plus} taille={18} /> Nouvelle recette</button>}
       </div>
@@ -107,7 +108,7 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
         <section className="pile saison">
           <div className="pile serre">
             <h2>De saison en {nomMois}</h2>
-            <p className="petit muet">Fruits et légumes du moment : {produits.join(', ')}.</p>
+            <button className={'petit muet produits' + (toutSaison ? ' tout' : '')} aria-expanded={toutSaison} onClick={() => setToutSaison(!toutSaison)}>Fruits et légumes du moment : {produits.join(', ')}.</button>
           </div>
           <div className="ressortir defile">
             {saison.map(({ r, deSaison }) => (
@@ -135,13 +136,13 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
 
       {fiche && (
         <FicheRecette d={d} r={fiche.r} id={fiche.id} cat={fiche.cat} semaine={semaine} ecrire={ecrire} derniers={derniers} montrer={montrer}
-          onAjouter={() => { const id = ajouterDuCatalogue(d, ecrire, fiche.cat); montrer(`${fiche.r.nom} ajoutée à vos recettes.`); return id; }}
+          onAjouter={() => { const id = ajouterDuCatalogue(d, ecrire, fiche.cat); montrer(`« ${fiche.r.nom} » est dans vos recettes.`); return id; }}
           onModifier={() => { setEdition(fiche.id); setVue(null); }}
           onSupprimer={() => {
             const { r, id } = fiche;
             ecrire({ [`recettes.${id}`]: SUPPR });
             setVue(null);
-            montrer(`${r.nom} supprimée.`, () => ecrire({ [`recettes.${id}`]: r }));
+            montrer(`Recette « ${r.nom} » supprimée.`, () => ecrire({ [`recettes.${id}`]: r }));
           }}
           onFermer={() => setVue(null)} />
       )}
@@ -153,11 +154,11 @@ export default function Recettes({ d, ecrire, semaine, montrer }) {
 function CarteRecette({ r, sous, marque, onClick }) {
   return (
     <button className="carte carte-recette" onClick={onClick}>
-      <span className="emoji-grand">{r.emoji || '🍽️'}</span>
+      <span className="medaillon grand-medaillon" aria-hidden="true">{r.emoji || '🍽️'}</span>
       <span className="pile serre">
         <b className="recette-nom">{r.nom}</b>
         <span className="petit muet">
-          {[r.temps && `${r.temps} min`, `${(r.ingredients || []).length} ingrédients`].filter(Boolean).join(' · ')}
+          {[duree(r.temps), `${(r.ingredients || []).length} ingrédient${(r.ingredients || []).length > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
         </span>
         {sous && <span className="petit muet">{sous}</span>}
         {marque && <span className="petit c-vert gras">{marque}</span>}
@@ -172,6 +173,11 @@ function FicheRecette({ d, r, id, cat, semaine, ecrire, derniers, onAjouter, onM
   const [parts, setParts] = useState(d.reglages.parts || 2);
   const [planifier, setPlanifier] = useState(false);
   const menu = d.semaines[semaine] || {};
+  // Le choix du repas s'ouvre en haut de la fiche : on y remonte si on lisait la préparation.
+  const zonePlan = useRef(null);
+  useEffect(() => { if (planifier) zonePlan.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [planifier]);
+  const dejaPris = (x) => (x.type === 'recette' ? [d.recettes[x.recette]?.emoji || '🍽️', d.recettes[x.recette]?.nom || 'une recette supprimée']
+    : x.type === 'texte' ? ['📝', x.texte] : [SPECIAUX[x.type]?.emoji, SPECIAUX[x.type]?.label]);
   const qte = (i) => {
     const n = nombre(i.qte);
     if (n == null) return i.qte;
@@ -191,15 +197,15 @@ function FicheRecette({ d, r, id, cat, semaine, ecrire, derniers, onAjouter, onM
         <button className="btn-noir" onClick={() => setPlanifier(!planifier)}><Icone d={IC.semaine} taille={18} /> Mettre au menu</button>
       </>}>
       <div className="fiche-tete">
-        <span className="emoji-geant">{r.emoji || '🍽️'}</span>
+        <span className="medaillon medaillon-geant" aria-hidden="true">{r.emoji || '🍽️'}</span>
         <div className="pile serre">
-          <span className="muet">{[r.temps && `${r.temps} min`, id ? depuisQuand(derniers[id]) : 'Recette du catalogue'].filter(Boolean).join(' · ')}</span>
+          <span className="muet">{[duree(r.temps), id ? depuisQuand(derniers[id]) : 'Recette du catalogue'].filter(Boolean).join(' · ')}</span>
           {(r.etiquettes || []).length > 0 && <span className="etiquettes">{r.etiquettes.map((e) => <span key={e} className="etiquette">{e}</span>)}</span>}
         </div>
       </div>
 
       {planifier && (
-        <div className="carte-interne">
+        <div className="carte-interne" ref={zonePlan}>
           <b>{titreSemaine(semaine)} : choisissez le repas</b>
           <div className="mini-semaine">
             {JOURS.map((j, i) => (
@@ -208,18 +214,20 @@ function FicheRecette({ d, r, id, cat, semaine, ecrire, derniers, onAjouter, onM
                 {MOMENTS.map(([m, l]) => {
                   const pris = menu[cleCase(i, m)];
                   return (
-                    <button key={m} className={'mini-case' + (pris ? ' prise' : '')} title={pris ? 'Déjà un repas : il sera remplacé' : ''}
+                    <button key={m} className={'mini-case' + (pris ? ' prise' : '')} title={pris ? `Remplace : ${dejaPris(pris)[1]}` : ''}
+                      aria-label={`${j} ${l.toLowerCase()}${pris ? `, remplace ${dejaPris(pris)[1]}` : ''}`}
                       onClick={() => {
                         const rid = id || onAjouter();
                         ecrire({ [`semaines.${semaine}.${cleCase(i, m)}`]: { type: 'recette', recette: rid, ...(parts !== (d.reglages.parts || 2) ? { parts } : {}) } });
                         onFermer();
                         montrer(`${r.nom} : ${j.toLowerCase()} ${l.toLowerCase()}.`, () => ecrire({ [`semaines.${semaine}.${cleCase(i, m)}`]: pris || SUPPR }));
-                      }}>{l}</button>
+                      }}>{l}{pris && <span className="mini-emoji" aria-hidden="true">{dejaPris(pris)[0]}</span>}</button>
                   );
                 })}
               </div>
             ))}
           </div>
+          {Object.values(menu).some((x) => x?.type) && <span className="petit muet">Une case avec une icône a déjà un repas : il sera remplacé.</span>}
         </div>
       )}
 
@@ -227,7 +235,7 @@ function FicheRecette({ d, r, id, cat, semaine, ecrire, derniers, onAjouter, onM
         <h3>Ingrédients</h3>
         <Compteur valeur={parts} onChange={setParts} label="Nombre de parts" />
       </div>
-      <p className="petit muet">Pour {parts} part{parts > 1 ? 's' : ''} (recette écrite pour {base}).</p>
+      <p className="petit muet">Pour {parts} part{parts > 1 ? 's' : ''}{base !== parts && ` (recette écrite pour ${base})`}.</p>
       <ul className="ingredients">
         {(r.ingredients || []).map((i, k) => (
           <li key={k}><span className="ing-qte">{[qte(i), i.unite].filter(Boolean).join(' ')}</span> <span>{i.nom}</span></li>
@@ -247,11 +255,14 @@ const ingVide = () => ({ qte: '', unite: '', nom: '', rayon: '' });
 
 function EditionRecette({ d, id, ecrire, onFermer }) {
   const existante = id !== 'nouvelle' ? d.recettes[id] : null;
-  const [r, setR] = useState(() => ({
+  const [modifiee, setModifiee] = useState(false);
+  const [r, poserR] = useState(() => ({
     nom: '', emoji: '🍽️', parts: d.reglages.parts || 2, temps: '', etiquettes: [], etapes: '',
     ...(existante || {}),
     ingredients: [...(existante?.ingredients || []), ingVide()],
   }));
+  const setR = (x) => { setModifiee(true); poserR(x); };
+  const icones = existante?.emoji && !EMOJIS.includes(existante.emoji) ? [existante.emoji, ...EMOJIS] : EMOJIS;
   const maj = (k, v) => setR((x) => ({ ...x, [k]: v }));
   const majIng = (k, champ, v) => setR((x) => {
     const ingredients = x.ingredients.map((i, n) => (n === k ? { ...i, [champ]: v } : i));
@@ -273,16 +284,16 @@ function EditionRecette({ d, id, ecrire, onFermer }) {
   };
 
   return (
-    <Feuille titre={existante ? 'Modifier la recette' : 'Nouvelle recette'} onFermer={() => onFermer()} large
+    <Feuille titre={existante ? 'Modifier la recette' : 'Nouvelle recette'} onFermer={() => onFermer()} large garder={modifiee}
       pied={<>
         <button className="btn-blanc" onClick={() => onFermer()}>Annuler</button>
         <button className="btn-noir" disabled={!r.nom.trim()} onClick={enregistrer}>Enregistrer</button>
       </>}>
       <label className="champ"><span className="lbl">Nom du plat</span>
-        <input data-focus className="in" value={r.nom} placeholder="ex. Lasagnes de Laura" onChange={(e) => maj('nom', e.target.value)} /></label>
+        <input data-focus={existante ? 'ordi' : ''} className="in" value={r.nom} placeholder="ex. Lasagnes de Laura" onChange={(e) => maj('nom', e.target.value)} /></label>
       <div className="champ"><span className="lbl">Icône</span>
         <div className="puces">
-          {EMOJIS.map((e) => <button key={e} type="button" className={'puce emoji-puce' + (r.emoji === e ? ' active' : '')} aria-label={e} onClick={() => maj('emoji', e)}>{e}</button>)}
+          {icones.map((e) => <button key={e} type="button" className={'puce emoji-puce' + (r.emoji === e ? ' active' : '')} aria-label={e} onClick={() => maj('emoji', e)}>{e}</button>)}
         </div>
       </div>
       <div className="deux-champs">
